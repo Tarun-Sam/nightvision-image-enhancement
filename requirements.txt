@@ -1,5 +1,5 @@
 opencv-python
 numpy
 pillow
-streamlit
+streamlit>=1.50
 scikit-image

@@ -1,12 +1,12 @@
 [theme]
 base = "dark"
-primaryColor = "#7aae93"
-backgroundColor = "#1b1c1e"
-secondaryBackgroundColor = "#242528"
-textColor = "#e4e4e6"
-borderColor = "#3a3c40"
+primaryColor = "#3ddc97"
+backgroundColor = "#0a0e14"
+secondaryBackgroundColor = "#111822"
+textColor = "#e6edf3"
+borderColor = "#1f2a38"
 showWidgetBorder = true
-baseRadius = "4px"
+baseRadius = "8px"
 font = "sans-serif"
 baseFontSize = 15
 

@@ -13,7 +13,9 @@
 
 Images captured in low-light environments frequently suffer from severe underexposure, poor dynamic contrast, and amplified sensor noise (Gaussian noise and salt-and-pepper impulse noise).
 
-**NIGHTVISION** is a modular Python digital image processing system and interactive web application designed to enhance low-light imagery without machine learning or external model weights. It combines spatial domain filtering, power-law gamma scaling, and Contrast-Limited Adaptive Histogram Equalization (CLAHE) operating exclusively on the lightness ($L^*$) channel in the **CIE LAB** colour space to improve visibility while preserving original chromaticity.
+**NIGHTVISION** is a modular Python digital image processing system and interactive web application designed to enhance **low-light images** without machine learning or external model weights. It combines spatial domain filtering, power-law gamma scaling, and Contrast-Limited Adaptive Histogram Equalization (CLAHE) operating exclusively on the lightness ($L^*$) channel in the **CIE LAB** colour space to improve visibility while preserving original chromaticity.
+
+A primary use case for this system is **low-light surveillance**, alongside general night photography and dimly lit indoor or outdoor imagery.
 
 ---
 

@@ -176,6 +176,31 @@ def test_filters():
             print(f"  [FAIL] {label}: Unexpected error {type(unexpected).__name__}: {unexpected}")
             verification_passed = False
 
+    # Known-answer mathematical verification checks
+    print("\n[Known-Answer Verification]")
+    # 1. Mean filter: 3x3 box around center pixel with single 90 -> 90/9 = 10
+    impulse_patch = np.zeros((5, 5), dtype=np.uint8)
+    impulse_patch[2, 2] = 90
+    mean_out = apply_mean_filter(impulse_patch, kernel_size=3)
+    assert mean_out[2, 2] == 10, f"Expected mean center=10, got {mean_out[2, 2]}"
+    total_tests += 1
+    print("  [PASS] Mean filter known-answer (90 / 9 == 10)")
+
+    # 2. Median filter: eliminates isolated 255 spike in uniform 40 background
+    spike_patch = np.full((5, 5), 40, dtype=np.uint8)
+    spike_patch[2, 2] = 255
+    median_out = apply_median_filter(spike_patch, kernel_size=3)
+    assert median_out[2, 2] == 40, f"Expected median center=40, got {median_out[2, 2]}"
+    total_tests += 1
+    print("  [PASS] Median filter known-answer (eliminates 255 spike -> 40)")
+
+    # 3. Gaussian filter: constant image remains constant
+    const_img = np.full((15, 15), 75, dtype=np.uint8)
+    gauss_out = apply_gaussian_filter(const_img, kernel_size=5)
+    assert np.array_equal(gauss_out, const_img), "Gaussian filter altered constant image"
+    total_tests += 1
+    print("  [PASS] Gaussian filter preserves constant image")
+
     print("\n" + "=" * 65)
     if verification_passed:
         print(f" ALL {total_tests} VERIFICATION CHECKS PASSED SUCCESSFULLY!")
@@ -184,6 +209,7 @@ def test_filters():
         print(" SOME CHECKS FAILED. Please review the output above.")
     print("=" * 65)
 
+    assert verification_passed, "One or more filter verification checks failed."
     return verification_passed
 
 

@@ -8,6 +8,8 @@ This module provides spatial domain enhancement techniques:
 - Contrast Stretching: Linear min-max normalization stretching intensity to full [0, 255] range.
 """
 
+import math
+import numbers
 import cv2
 import numpy as np
 
@@ -87,14 +89,14 @@ def apply_clahe(
     """
     _validate_image_input(image)
 
-    if not isinstance(clip_limit, (int, float)) or isinstance(clip_limit, bool):
+    if not isinstance(clip_limit, numbers.Real) or isinstance(clip_limit, bool):
         raise TypeError(
             f"clip_limit must be a numeric value, got {type(clip_limit).__name__}."
         )
 
-    if clip_limit <= 0:
+    if not math.isfinite(float(clip_limit)) or clip_limit <= 0:
         raise ValueError(
-            f"clip_limit must be a positive number (> 0), got {clip_limit}."
+            f"clip_limit must be a finite positive number (> 0), got {clip_limit}."
         )
 
     if (
@@ -136,21 +138,16 @@ def apply_gamma_correction(image: np.ndarray, gamma: float = 0.6) -> np.ndarray:
     """
     _validate_image_input(image)
 
-    if not isinstance(gamma, (int, float)) or isinstance(gamma, bool):
+    if not isinstance(gamma, numbers.Real) or isinstance(gamma, bool):
         raise TypeError(f"gamma must be a numeric value, got {type(gamma).__name__}.")
 
-    if gamma <= 0:
-        raise ValueError(f"gamma must be a positive number (> 0), got {gamma}.")
+    if not math.isfinite(float(gamma)) or gamma <= 0:
+        raise ValueError(f"gamma must be a finite positive number (> 0), got {gamma}.")
 
-    # Build a 256-element lookup table (LUT) for efficient pixel mapping
+    # Build a vectorized 256-element lookup table (LUT) for efficient pixel mapping
     gamma_val = float(gamma)
-    lut = np.array(
-        [
-            np.clip(np.round(((intensity / 255.0) ** gamma_val) * 255.0), 0, 255)
-            for intensity in range(256)
-        ],
-        dtype=np.uint8,
-    )
+    intensities = np.arange(256, dtype=np.float64) / 255.0
+    lut = np.clip(np.round((intensities ** gamma_val) * 255.0), 0, 255).astype(np.uint8)
 
     # Apply lookup table transformation using OpenCV's fast LUT
     enhanced_image = cv2.LUT(image, lut)

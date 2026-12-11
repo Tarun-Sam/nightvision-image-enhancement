@@ -1,7 +1,7 @@
 Configuration,Average_MSE,Average_PSNR_dB,Average_SSIM,Average_Time_ms
-No Denoising + Gamma,5960.93,11.51,0.4416,8.87
-Mean + Gamma,5957.88,11.49,0.4311,7.01
-Median + Gamma,5984.05,11.47,0.4315,7.37
-Gaussian + Gamma,5940.38,11.51,0.4431,7.53
-Gaussian + CLAHE,6818.43,10.73,0.3906,8.08
-Gaussian + Gamma + CLAHE,4472.20,13.05,0.5514,11.10
+No Denoising + Gamma,5960.93,11.51,0.4416,4.94
+Mean + Gamma,5957.88,11.49,0.4311,5.12
+Median + Gamma,5984.05,11.47,0.4315,4.26
+Gaussian + Gamma,5940.38,11.51,0.4431,4.11
+Gaussian + CLAHE,6818.43,10.73,0.3906,5.61
+Gaussian + Gamma + CLAHE,4472.20,13.05,0.5514,5.73

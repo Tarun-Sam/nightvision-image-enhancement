@@ -167,12 +167,16 @@ def test_enhancement_module():
         # Invalid gamma values
         ("Gamma <= 0 (gamma = 0)", lambda: apply_gamma_correction(low_light_img, 0), ValueError),
         ("Gamma negative (gamma = -0.5)", lambda: apply_gamma_correction(low_light_img, -0.5), ValueError),
+        ("Gamma NaN", lambda: apply_gamma_correction(low_light_img, float("nan")), ValueError),
+        ("Gamma Inf", lambda: apply_gamma_correction(low_light_img, float("inf")), ValueError),
         ("Gamma non-numeric (string)", lambda: apply_gamma_correction(low_light_img, "0.5"), TypeError),
         ("Gamma boolean (gamma = True)", lambda: apply_gamma_correction(low_light_img, True), TypeError),
 
         # Invalid CLAHE parameters
         ("CLAHE clip_limit = 0", lambda: apply_clahe(low_light_img, clip_limit=0), ValueError),
         ("CLAHE negative clip_limit (-1)", lambda: apply_clahe(low_light_img, clip_limit=-1), ValueError),
+        ("CLAHE clip_limit NaN", lambda: apply_clahe(low_light_img, clip_limit=float("nan")), ValueError),
+        ("CLAHE clip_limit Inf", lambda: apply_clahe(low_light_img, clip_limit=float("inf")), ValueError),
         ("CLAHE boolean clip_limit", lambda: apply_clahe(low_light_img, clip_limit=True), TypeError),
         ("CLAHE string clip_limit", lambda: apply_clahe(low_light_img, clip_limit="2.0"), TypeError),
         ("CLAHE invalid grid size tuple (8,)", lambda: apply_clahe(low_light_img, tile_grid_size=(8,)), ValueError),
@@ -240,6 +244,33 @@ def test_enhancement_module():
     cv2.imwrite(montage_path, full_montage)
     print(f"  -> Saved full 5-panel montage: comparison_all_methods_montage.png")
 
+    # -------------------------------------------------------------
+    # Step 5: Known-Answer Mathematical Assertions
+    # -------------------------------------------------------------
+    print("\n[Step 5] Running known-answer mathematical assertions...")
+    # 1. Gamma = 0.6 maps 64 -> round(255 * (64/255)^0.6) = 111
+    ramp = np.array([[0, 64, 255]], dtype=np.uint8)
+    gamma_out = apply_gamma_correction(ramp, gamma=0.6)
+    assert gamma_out[0, 0] == 0 and gamma_out[0, 2] == 255, f"Endpoints altered: {gamma_out}"
+    assert gamma_out[0, 1] == 111, f"Expected gamma(64, 0.6)=111, got {gamma_out[0, 1]}"
+    check_count += 1
+    print("  [PASS] Gamma 0.6 known-answer: 64 -> 111, endpoints [0, 255] preserved")
+
+    # 2. Gamma = 1.0 is exact identity, and np.float32 gamma is accepted
+    gamma_id = apply_gamma_correction(low_light_img, gamma=np.float32(1.0))
+    assert np.array_equal(gamma_id, low_light_img), "Gamma=1.0 should be exact identity"
+    check_count += 1
+    print("  [PASS] Gamma=1.0 (np.float32) identity verified")
+
+    # 3. Contrast stretching maps [50, 150] -> [0, 255] and preserves uniform images
+    stretch_in = np.array([[50, 100, 150]], dtype=np.uint8)
+    stretch_out = apply_contrast_stretching(stretch_in)
+    assert stretch_out[0, 0] == 0 and stretch_out[0, 2] == 255, f"Expected [0, 255], got {stretch_out}"
+    uniform = np.full((10, 10), 42, dtype=np.uint8)
+    assert np.array_equal(apply_contrast_stretching(uniform), uniform)
+    check_count += 1
+    print("  [PASS] Contrast stretching known-answer & uniform-image guard verified")
+
     print("\n" + "=" * 70)
     if all_tests_passed:
         print(f" ALL {check_count} ENHANCEMENT TESTS & VALIDATIONS PASSED!")
@@ -248,6 +279,7 @@ def test_enhancement_module():
         print(" SOME CHECKS FAILED. Review errors above.")
     print("=" * 70)
 
+    assert all_tests_passed, "One or more enhancement tests failed."
     return all_tests_passed
 
 

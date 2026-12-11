@@ -186,12 +186,15 @@ def test_pipeline_integration():
         # Invalid gamma values
         ("Gamma = 0", lambda: enhance_image(valid_rgb_sample, gamma=0), ValueError),
         ("Gamma < 0 (-0.6)", lambda: enhance_image(valid_rgb_sample, gamma=-0.6), ValueError),
+        ("Gamma NaN", lambda: enhance_image(valid_rgb_sample, gamma=float("nan")), ValueError),
+        ("Gamma Inf", lambda: enhance_image(valid_rgb_sample, gamma=float("inf")), ValueError),
         ("String gamma ('0.6')", lambda: enhance_image(valid_rgb_sample, gamma="0.6"), TypeError),
         ("Boolean gamma (True)", lambda: enhance_image(valid_rgb_sample, gamma=True), TypeError),
 
         # Invalid CLAHE parameters
         ("Non-boolean use_clahe ('True')", lambda: enhance_image(valid_rgb_sample, use_clahe="True"), TypeError),
         ("CLAHE clip_limit <= 0 (0)", lambda: enhance_image(valid_rgb_sample, use_clahe=True, clip_limit=0), ValueError),
+        ("CLAHE clip_limit NaN", lambda: enhance_image(valid_rgb_sample, use_clahe=True, clip_limit=float("nan")), ValueError),
         ("CLAHE invalid tile_grid_size (8,)", lambda: enhance_image(valid_rgb_sample, use_clahe=True, tile_grid_size=(8,)), ValueError),
         ("CLAHE negative tile_grid_size (-8, 8)", lambda: enhance_image(valid_rgb_sample, use_clahe=True, tile_grid_size=(-8, 8)), ValueError),
     ]
@@ -208,6 +211,31 @@ def test_pipeline_integration():
             print(f"  [FAIL] {label}: Unexpected exception {type(unexpected).__name__}: {unexpected}")
             all_passed = False
 
+    # -------------------------------------------------------------
+    # Step 8: Known-Answer & Chrominance Preservation Assertions
+    # -------------------------------------------------------------
+    print("\n[Step 8] Verifying pipeline colour preservation & brightness direction...")
+    # 1. Identity pipeline (none, gamma=1.0, use_clahe=False) stays within 8-bit LAB round-trip tolerance
+    asymmetric_rgb = np.full((32, 32, 3), [120, 40, 200], dtype=np.uint8)
+    identity_rgb = enhance_image(
+        asymmetric_rgb, denoise_method="none", gamma=np.float32(1.0), use_clahe=False
+    )
+    diff_orig = np.mean(np.abs(identity_rgb.astype(np.int16) - asymmetric_rgb.astype(np.int16)))
+    swapped_rgb = np.full((32, 32, 3), [120, 200, 40], dtype=np.uint8)
+    diff_swapped = np.mean(np.abs(identity_rgb.astype(np.int16) - swapped_rgb.astype(np.int16)))
+    assert diff_orig <= 2.0, f"Identity pipeline drifted too far: mean diff {diff_orig:.2f}"
+    assert diff_orig < diff_swapped, "Chromaticity channels appear swapped or corrupted"
+    total_checks += 1
+    print(f"  [PASS] Identity pipeline preserves colour channels (mean diff={diff_orig:.2f}, swapped diff={diff_swapped:.2f})")
+
+    # 2. Gamma direction check through full pipeline (< 1 brightens, > 1 darkens)
+    dark_patch = np.full((32, 32, 3), 40, dtype=np.uint8)
+    bright_patch = enhance_image(dark_patch, denoise_method="none", gamma=0.5, use_clahe=False)
+    darker_patch = enhance_image(dark_patch, denoise_method="none", gamma=1.5, use_clahe=False)
+    assert bright_patch.mean() > dark_patch.mean() > darker_patch.mean()
+    total_checks += 1
+    print("  [PASS] Pipeline gamma direction verified (0.5 brightens, 1.5 darkens)")
+
     print("\n" + "=" * 72)
     if all_passed:
         print(f" ALL {total_checks} PIPELINE CHECKS & NEGATIVE TESTS PASSED!")
@@ -216,6 +244,7 @@ def test_pipeline_integration():
         print(" SOME CHECKS FAILED. Review output above.")
     print("=" * 72)
 
+    assert all_passed, "One or more pipeline tests failed."
     return all_passed
 
 

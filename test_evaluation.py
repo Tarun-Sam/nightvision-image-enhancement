@@ -19,6 +19,7 @@ This script:
 """
 
 import os
+import math
 import time
 import csv
 import cv2
@@ -222,7 +223,17 @@ def test_unit_metrics():
     assert abs(res_rgb["ssim"] - 1.0) < 1e-4
     print("  [PASS] Identical RGB colour image: MSE=0.0, PSNR=inf, SSIM=1.0")
 
-    # 2. Known degradation test
+    # 2. Known-answer exact mathematical check: constant diff of 10 -> MSE=100, PSNR=10*log10(255^2/100)
+    ref_const = np.full((50, 50), 100, dtype=np.uint8)
+    proc_const = np.full((50, 50), 110, dtype=np.uint8)
+    known_mse = calculate_mse(ref_const, proc_const)
+    known_psnr = calculate_psnr(ref_const, proc_const)
+    expected_psnr = 10.0 * math.log10((255.0 ** 2) / 100.0)
+    assert abs(known_mse - 100.0) < 1e-6, f"Expected MSE=100.0, got {known_mse}"
+    assert abs(known_psnr - expected_psnr) < 1e-6, f"Expected PSNR={expected_psnr:.6f}, got {known_psnr:.6f}"
+    print(f"  [PASS] Known-answer MSE=100.00, PSNR={known_psnr:.4f} dB (matches 10*log10)")
+
+    # 3. Known degradation test
     perturbed_rgb = identical_rgb.copy()
     perturbed_rgb[0:30, 0:30, :] = 200
     res_perturbed = evaluate_image(identical_rgb, perturbed_rgb)
@@ -234,13 +245,14 @@ def test_unit_metrics():
         f"PSNR={res_perturbed['psnr']:.2f} dB, SSIM={res_perturbed['ssim']:.4f}"
     )
 
-    # 3. Input validation & error handling
+    # 4. Input validation & error handling
     validation_cases = [
         ("Dimension mismatch", np.zeros((100, 100), dtype=np.uint8), np.zeros((100, 120), dtype=np.uint8), ValueError),
         ("Channel mismatch", np.zeros((100, 100), dtype=np.uint8), np.zeros((100, 100, 3), dtype=np.uint8), ValueError),
         ("Wrong dtype float32", np.zeros((100, 100), dtype=np.float32), np.zeros((100, 100), dtype=np.float32), TypeError),
         ("Empty array", np.zeros((0, 0), dtype=np.uint8), np.zeros((0, 0), dtype=np.uint8), ValueError),
         ("Non-numpy input", [[1, 2]], np.zeros((2, 2), dtype=np.uint8), TypeError),
+        ("Tiny image (<7x7) for SSIM", np.zeros((5, 5), dtype=np.uint8), np.zeros((5, 5), dtype=np.uint8), ValueError),
     ]
 
     for label, ref, proc, expected_err in validation_cases:
@@ -437,7 +449,7 @@ def run_benchmark_and_comparisons():
     render_bar_chart(
         categories=cfg_labels,
         values=time_vals,
-        title="Average Execution Time per 400x600 Image",
+        title="Average Execution Time per Image",
         ylabel="Processing Time (ms) - Lower is Faster",
         output_path=chart_time_path,
         val_format="{:.2f} ms",
@@ -484,6 +496,111 @@ def run_benchmark_and_comparisons():
     return True
 
 
+def run_noisy_filter_benchmark():
+    """
+    Evaluates denoising filters (None, Mean, Median, Gaussian) on low-light images
+    corrupted with synthetic Gaussian noise (sigma=20) and Salt & Pepper noise (2%/2%),
+    scoring against the clean normal-light reference.
+    """
+    rng = np.random.default_rng(42)
+    sample_names = ["10.png", "100.png", "101.png", "102.png", "103.png"]
+    pairs = []
+    for name in sample_names:
+        low_p = os.path.join(OUR485_LOW, name)
+        high_p = os.path.join(OUR485_HIGH, name)
+        if os.path.exists(low_p) and os.path.exists(high_p):
+            pairs.append((
+                cv2.cvtColor(cv2.imread(low_p), cv2.COLOR_BGR2RGB),
+                cv2.cvtColor(cv2.imread(high_p), cv2.COLOR_BGR2RGB),
+            ))
+
+    if not pairs:
+        return
+
+    print("\n" + "=" * 80)
+    print(" NIGHTVISION: Noisy-Input Denoising Benchmark (Gaussian sigma=20 & S&P 4%)")
+    print("=" * 80)
+
+    for noise_label in ("Gaussian (sigma=20)", "Salt & Pepper (4%)"):
+        noisy_pairs = []
+        for low, high in pairs:
+            if "Gaussian" in noise_label:
+                noise = rng.normal(0.0, 20.0, low.shape)
+                noisy = np.clip(low.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+            else:
+                noisy = low.copy()
+                probs = rng.random(low.shape[:2])
+                noisy[probs < 0.02] = 0
+                noisy[probs > 0.98] = 255
+            noisy_pairs.append((noisy, high))
+
+        print(f"\n  [{noise_label}]")
+        for method in ("none", "mean", "median", "gaussian"):
+            mses, psnrs, ssims = [], [], []
+            for noisy, high in noisy_pairs:
+                out = enhance_image(noisy, denoise_method=method, kernel_size=3, gamma=0.6, use_clahe=True)
+                m = evaluate_image(high, out)
+                mses.append(m["mse"])
+                psnrs.append(m["psnr"])
+                ssims.append(m["ssim"])
+            print(
+                f"    -> {method.capitalize():<10} | MSE: {np.mean(mses):>7.2f} | "
+                f"PSNR: {np.mean(psnrs):>6.2f} dB | SSIM: {np.mean(ssims):>6.4f}"
+            )
+
+
+def run_dataset_benchmark(low_dir: str, high_dir: str, label: str):
+    """
+    Runs the 6-configuration benchmark across all paired images in (low_dir, high_dir).
+    """
+    if not os.path.isdir(low_dir) or not os.path.isdir(high_dir):
+        return
+
+    names = sorted(f for f in os.listdir(low_dir) if f.lower().endswith((".png", ".jpg")) and os.path.exists(os.path.join(high_dir, f)))
+    pairs = [
+        (cv2.cvtColor(cv2.imread(os.path.join(low_dir, n)), cv2.COLOR_BGR2RGB),
+         cv2.cvtColor(cv2.imread(os.path.join(high_dir, n)), cv2.COLOR_BGR2RGB))
+        for n in names
+    ]
+    if not pairs:
+        return
+
+    base_metrics = [evaluate_image(high, low) for low, high in pairs]
+    print(f"\n[{label} — {len(pairs)} pairs] Baseline: MSE={np.mean([m['mse'] for m in base_metrics]):.2f}, "
+          f"PSNR={np.mean([m['psnr'] for m in base_metrics]):.2f} dB, "
+          f"SSIM={np.mean([m['ssim'] for m in base_metrics]):.4f}")
+
+    configs = [
+        ("No Denoising + Gamma", {"denoise_method": "none", "gamma": 0.6, "use_clahe": False}),
+        ("Mean + Gamma", {"denoise_method": "mean", "kernel_size": 3, "gamma": 0.6, "use_clahe": False}),
+        ("Median + Gamma", {"denoise_method": "median", "kernel_size": 3, "gamma": 0.6, "use_clahe": False}),
+        ("Gaussian + Gamma", {"denoise_method": "gaussian", "kernel_size": 3, "gamma": 0.6, "use_clahe": False}),
+        ("Gaussian + CLAHE", {"denoise_method": "gaussian", "kernel_size": 3, "gamma": 1.0, "use_clahe": True, "clip_limit": 2.0}),
+        ("Gaussian + Gamma + CLAHE", {"denoise_method": "gaussian", "kernel_size": 3, "gamma": 0.6, "use_clahe": True, "clip_limit": 2.0}),
+    ]
+    for cfg_name, params in configs:
+        mses, psnrs, ssims = [], [], []
+        for low, high in pairs:
+            out = enhance_image(low, **params)
+            m = evaluate_image(high, out)
+            mses.append(m["mse"])
+            psnrs.append(m["psnr"])
+            ssims.append(m["ssim"])
+        print(
+            f"  -> {cfg_name:<26} | MSE: {np.mean(mses):>7.2f} | "
+            f"PSNR: {np.mean(psnrs):>6.2f} dB | SSIM: {np.mean(ssims):>6.4f}"
+        )
+
+
 if __name__ == "__main__":
+    import sys
     test_unit_metrics()
     run_benchmark_and_comparisons()
+    run_noisy_filter_benchmark()
+    run_dataset_benchmark(
+        os.path.join(BASE_DIR, "sample_images", "eval15", "low"),
+        os.path.join(BASE_DIR, "sample_images", "eval15", "high"),
+        "LOL eval15",
+    )
+    if "--full" in sys.argv:
+        run_dataset_benchmark(OUR485_LOW, OUR485_HIGH, "LOL our485 (full)")

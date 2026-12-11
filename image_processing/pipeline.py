@@ -11,6 +11,8 @@ This module provides colour-image support using the OpenCV LAB colour space:
 - Transforms LAB back to RGB colour space, preserving colour fidelity.
 """
 
+import math
+import numbers
 from typing import Tuple
 import cv2
 import numpy as np
@@ -88,13 +90,15 @@ def _validate_pipeline_inputs(
                 f"Invalid kernel size: {kernel_size}. Allowed kernel sizes are {ALLOWED_KERNEL_SIZES}."
             )
 
-    if not isinstance(gamma, (int, float)) or isinstance(gamma, bool):
+    if not isinstance(gamma, numbers.Real) or isinstance(gamma, bool):
         raise TypeError(
             f"Expected 'gamma' to be a numeric value, got {type(gamma).__name__}."
         )
 
-    if gamma <= 0:
-        raise ValueError(f"gamma must be a positive number (> 0), got {gamma}.")
+    if not math.isfinite(float(gamma)) or gamma <= 0:
+        raise ValueError(
+            f"gamma must be a finite positive number (> 0), got {gamma}."
+        )
 
     if not isinstance(use_clahe, bool):
         raise TypeError(
@@ -102,13 +106,13 @@ def _validate_pipeline_inputs(
         )
 
     if use_clahe:
-        if not isinstance(clip_limit, (int, float)) or isinstance(clip_limit, bool):
+        if not isinstance(clip_limit, numbers.Real) or isinstance(clip_limit, bool):
             raise TypeError(
                 f"Expected 'clip_limit' to be numeric, got {type(clip_limit).__name__}."
             )
-        if clip_limit <= 0:
+        if not math.isfinite(float(clip_limit)) or clip_limit <= 0:
             raise ValueError(
-                f"clip_limit must be a positive number (> 0), got {clip_limit}."
+                f"clip_limit must be a finite positive number (> 0), got {clip_limit}."
             )
 
         if (

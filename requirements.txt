@@ -1,5 +1,5 @@
-opencv-python
-numpy
-pillow
-streamlit>=1.50
-scikit-image
+opencv-python>=4.8.0
+numpy>=1.26.0
+pillow>=10.0.0
+streamlit>=1.50.0
+scikit-image>=0.22.0

@@ -84,6 +84,11 @@ def _compute_psnr(
 
 def _compute_ssim(reference: np.ndarray, processed: np.ndarray) -> float:
     """Internal SSIM computation assuming already validated inputs."""
+    if min(reference.shape[0], reference.shape[1]) < 7:
+        raise ValueError(
+            f"SSIM requires image height and width to be at least 7 pixels "
+            f"(default window size is 7x7). Received shape {reference.shape}."
+        )
     channel_axis = 2 if reference.ndim == 3 else None
     return float(
         structural_similarity(

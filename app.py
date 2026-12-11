@@ -549,7 +549,7 @@ def render_sidebar() -> dict:
         st.button(
             "Reset settings",
             on_click=reset_settings,
-            use_container_width=True,
+            width="stretch",
             icon=":material/restart_alt:",
         )
 
@@ -920,7 +920,7 @@ def main():
             "New image",
             icon=":material/add_photo_alternate:",
             on_click=clear_active_image,
-            use_container_width=True,
+            width="stretch",
         )
 
     input_image = st.session_state["active_image"]

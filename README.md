@@ -190,13 +190,3 @@ python test_evaluation.py --full
 ```
 
 All generated visual comparisons, CSV summaries, and charts are saved in `output/`.
-
----
-
-## 7. Project Status
-
-- [x] Spatial domain denoising filters (`image_processing/filters.py`)
-- [x] Contrast and tonal enhancement algorithms (`image_processing/enhancement.py`)
-- [x] RGB-to-LAB colour processing pipeline (`image_processing/pipeline.py`)
-- [x] Objective evaluation metrics and benchmarks (`image_processing/evaluation.py`)
-- [x] Interactive Streamlit web application (`app.py`)
